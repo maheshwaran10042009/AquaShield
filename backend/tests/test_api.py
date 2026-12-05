@@ -1,10 +1,12 @@
 import pytest
+from pydantic import ValidationError
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from database import Base, get_db
+from config import Settings
+from database import Base, build_engine, get_db
 from main import app
 
 TEST_ENGINE = create_engine(
@@ -160,3 +162,89 @@ def test_sensor_ingestion_rejects_bad_token_and_validation_errors(client: TestCl
         json={**property_payload(), "minimum_pressure": 6, "maximum_pressure": 5},
     )
     assert invalid_property.status_code == 422
+
+
+def test_profile_sensor_search_and_alert_lifecycle(client: TestClient):
+    user, token = create_account(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    updated = client.put(
+        "/api/users/me",
+        headers=headers,
+        json={"full_name": "Updated Tester", "phone": "+15555550124"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["full_name"] == "Updated Tester"
+
+    created = client.post(
+        "/api/sensors",
+        headers=headers,
+        json={"sensor_code": "AS-LOOKUP-1", "name": "Kitchen sensor", "location": "Kitchen"},
+    )
+    assert created.status_code == 201
+    sensor_id = created.json()["id"]
+    assert client.get(f"/api/sensors/{sensor_id}", headers=headers).status_code == 200
+    assert len(client.get("/api/sensors?search=Kitchen", headers=headers).json()) == 1
+    assert client.get("/api/sensors?search=Missing", headers=headers).json() == []
+
+    telemetry = client.post(
+        "/api/iot/telemetry",
+        headers={"X-Sensor-Token": created.json()["ingest_token"]},
+        json={
+            "sensor_id": "AS-LOOKUP-1",
+            "location": "Kitchen",
+            "flow_lpm": 1.5,
+            "volume_liters": 0.75,
+            "leak_detected": True,
+        },
+    )
+    assert telemetry.status_code == 201
+
+    alerts = client.get("/api/alerts?active_only=true", headers=headers).json()
+    assert len(alerts) == 1
+    alert_id = alerts[0]["id"]
+    acknowledged = client.post(f"/api/alerts/{alert_id}/acknowledge", headers=headers)
+    assert acknowledged.status_code == 200
+    assert acknowledged.json()["acknowledged"] is True
+    resolved = client.post(f"/api/alerts/{alert_id}/resolve", headers=headers)
+    assert resolved.status_code == 200
+    assert resolved.json()["resolved_at"] is not None
+    assert client.get("/api/alerts?active_only=true", headers=headers).json() == []
+
+    assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.get("/").json()["name"] == "AquaShield API"
+    assert client.get("/api/docs").status_code == 200
+    assert client.get("/api/openapi.json").status_code == 200
+    assert user["id"] == updated.json()["id"]
+
+
+@pytest.mark.parametrize(
+    ("database_url", "expected_driver"),
+    [
+        ("postgres://user:password@db.example.test/aquashield", "postgresql+psycopg"),
+        ("postgresql://user:password@db.example.test/aquashield", "postgresql+psycopg"),
+        ("postgresql+psycopg://user:password@db.example.test/aquashield", "postgresql+psycopg"),
+    ],
+)
+def test_postgres_urls_use_installed_psycopg_driver(database_url: str, expected_driver: str):
+    engine = build_engine(database_url)
+    try:
+        assert engine.url.drivername == expected_driver
+    finally:
+        engine.dispose()
+
+
+def test_vercel_requires_persistent_database_and_secure_jwt_secret(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    with pytest.raises(ValidationError, match="persistent PostgreSQL"):
+        Settings()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:password@db.example.test/aquashield")
+    monkeypatch.setenv("JWT_SECRET", "too-short")
+    with pytest.raises(ValidationError, match="unique random value"):
+        Settings()
+
+    monkeypatch.setenv("JWT_SECRET", "test-only-generated-secret-value-32-chars-min")
+    Settings()
