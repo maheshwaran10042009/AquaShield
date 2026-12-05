@@ -4,16 +4,12 @@ import {
   KeyRound, MapPin, ShieldCheck, UserRound, Waves,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { apiRequest, getProfile, getProperty, login, register } from '../api'
 import {
   DEMO_REMEMBERED_EMAIL_KEY,
-  getDemoHomeProfile,
-  getDemoHomeProfiles,
   getDemoSession,
-  getDemoUsers,
   getRememberedEmail,
-  saveDemoHomeProfile,
   saveDemoSession,
-  saveDemoUsers,
 } from '../data/demoAccount'
 
 function AccountBrand() {
@@ -73,30 +69,31 @@ export function LoginPage() {
   const [remember, setRemember] = useState(Boolean(getRememberedEmail()))
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   function update(name, value) {
     setValues((current) => ({ ...current, [name]: value }))
     setError('')
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     const email = values.email.trim().toLowerCase()
 
+    setLoading(true)
     try {
-      const user = getDemoUsers().find((entry) => entry.email === email && entry.password === values.password)
-      if (!user) {
-        setError('We could not find a matching demo account. Check your details or create an account.')
-        return
-      }
+      const result = await login({ email, password: values.password })
+      saveDemoSession(result.user, result.access_token)
 
       if (remember) localStorage.setItem(DEMO_REMEMBERED_EMAIL_KEY, email)
       else localStorage.removeItem(DEMO_REMEMBERED_EMAIL_KEY)
 
-      saveDemoSession({ email, fullName: user.fullName, phone: user.phone })
-      navigate(getDemoHomeProfile(email) ? '/dashboard' : '/home-details', { replace: true })
-    } catch {
-      setError('Browser storage is unavailable. Enable local storage to use the AquaShield demo.')
+      const property = await getProperty()
+      navigate(property ? '/dashboard' : '/home-details', { replace: true })
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to sign in. Please try again.')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -117,13 +114,13 @@ export function LoginPage() {
           <PasswordField label="Password" name="password" value={values.password} onChange={update} visible={showPassword} onToggle={() => setShowPassword((value) => !value)} autoComplete="current-password" />
           <div className="account-options">
             <label className="remember-option"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> Remember me</label>
-            <span className="demo-only">Frontend demo account</span>
+            <span className="demo-only">Secure account sign-in</span>
           </div>
           {error && <p className="form-error" role="alert">{error}</p>}
-          <button className="primary-button account-submit" type="submit">Sign in <ArrowRight size={17} /></button>
+          <button className="primary-button account-submit" type="submit" disabled={loading}>{loading ? 'Signing in…' : 'Sign in'} {!loading && <ArrowRight size={17} />}</button>
         </form>
         <p className="account-switch">New to AquaShield? <Link to="/register">Create an account</Link></p>
-        <p className="storage-disclaimer"><KeyRound size={13} /> Demo credentials and profile are stored in this browser only.</p>
+        <p className="storage-disclaimer"><KeyRound size={13} /> Passwords are securely verified by the AquaShield API.</p>
       </section>
     </main>
   )
@@ -135,38 +132,35 @@ export function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   function update(name, value) {
     setValues((current) => ({ ...current, [name]: value }))
     setError('')
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     if (values.password !== values.confirmPassword) {
       setError('Your passwords do not match.')
       return
     }
 
+    setLoading(true)
     const email = values.email.trim().toLowerCase()
     try {
-      const users = getDemoUsers()
-      if (users.some((user) => user.email === email)) {
-        setError('An account already exists for this email. Please sign in instead.')
-        return
-      }
-      users.push({
-        id: email,
-        fullName: values.fullName.trim(),
+      const result = await register({
+        full_name: values.fullName.trim(),
         email,
         phone: values.phone.trim(),
         password: values.password,
-        createdAt: new Date().toISOString(),
       })
-      saveDemoUsers(users)
-      navigate('/login', { replace: true, state: { registered: true, email } })
-    } catch {
-      setError('Browser storage is unavailable. Enable local storage to create a demo account.')
+      saveDemoSession(result.user, result.access_token)
+      navigate('/home-details', { replace: true })
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to create your account. Please try again.')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -188,10 +182,10 @@ export function RegisterPage() {
           <PasswordField label="Password" name="password" value={values.password} onChange={update} visible={showPassword} onToggle={() => setShowPassword((value) => !value)} autoComplete="new-password" />
           <PasswordField label="Confirm password" name="confirmPassword" value={values.confirmPassword} onChange={update} visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((value) => !value)} autoComplete="new-password" />
           {error && <p className="form-error" role="alert">{error}</p>}
-          <button className="primary-button account-submit" type="submit">Create account <ArrowRight size={17} /></button>
+          <button className="primary-button account-submit" type="submit" disabled={loading}>{loading ? 'Creating account…' : 'Create account'} {!loading && <ArrowRight size={17} />}</button>
         </form>
         <p className="account-switch">Already registered? <Link to="/login">Sign in</Link></p>
-        <p className="storage-disclaimer"><KeyRound size={13} /> Use demo credentials only. Data stays in this browser.</p>
+        <p className="storage-disclaimer"><KeyRound size={13} /> Account details are stored securely in the AquaShield database.</p>
       </section>
     </main>
   )
@@ -260,16 +254,60 @@ export function HomeDetailsPage({ profile = false }) {
   const [step, setStep] = useState(0)
   const [error, setError] = useState('')
   const [saveError, setSaveError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const session = getDemoSession()
-  const savedProfile = getDemoHomeProfile(session?.email)
   const hasSession = Boolean(session)
-  const hasSavedProfile = Boolean(savedProfile)
-  const [values, setValues] = useState(() => defaultHomeDetails(session, savedProfile))
+  const [hasSavedProfile, setHasSavedProfile] = useState(false)
+  const [values, setValues] = useState(() => defaultHomeDetails(session, null))
 
   useEffect(() => {
-    if (!hasSession) navigate('/login', { replace: true })
-    else if (profile && !hasSavedProfile) navigate('/home-details', { replace: true })
-  }, [navigate, profile, hasSavedProfile, hasSession])
+    let active = true
+    if (!hasSession) {
+      navigate('/login', { replace: true })
+      return () => { active = false }
+    }
+
+    Promise.all([getProfile(), getProperty()])
+      .then(([user, property]) => {
+        if (!active) return
+        saveDemoSession(user, session.accessToken)
+        const saved = property ? {
+          ...property,
+          propertyName: property.property_name,
+          propertyType: property.property_type,
+          streetAddress: property.street_address,
+          postalCode: property.postal_code,
+          floorCount: String(property.floor_count),
+          residents: String(property.residents),
+          waterSource: property.water_source,
+          tankCapacity: String(property.tank_capacity),
+          pipeMaterial: property.pipe_material,
+          hasPump: property.has_pump,
+          monitoredAreas: property.monitored_areas,
+          dailyUsageGoal: String(property.daily_usage_goal),
+          minimumPressure: String(property.minimum_pressure),
+          maximumPressure: String(property.maximum_pressure),
+          leakAlerts: property.leak_alerts,
+          emailAlerts: property.email_alerts,
+        } : null
+        setHasSavedProfile(Boolean(saved))
+        setValues(defaultHomeDetails({
+          fullName: user.full_name,
+          email: user.email,
+          phone: user.phone,
+        }, saved))
+        setLoading(false)
+        if (profile && !saved) navigate('/home-details', { replace: true })
+      })
+      .catch((requestError) => {
+        if (!active) return
+        setSaveError(requestError.message || 'Unable to load your profile.')
+        setLoading(false)
+      })
+
+    return () => { active = false }
+  }, [navigate, profile, hasSession, session?.accessToken])
 
   function update(name, value) {
     setValues((current) => ({ ...current, [name]: value }))
@@ -287,7 +325,7 @@ export function HomeDetailsPage({ profile = false }) {
     setStep((current) => Math.min(current + 1, steps.length - 1))
   }
 
-  function handleSave(event) {
+  async function handleSave(event) {
     event.preventDefault()
     if (!formRef.current?.reportValidity()) return
     if (values.monitoredAreas.length === 0) {
@@ -295,21 +333,45 @@ export function HomeDetailsPage({ profile = false }) {
       return
     }
 
-    const email = session.email.trim().toLowerCase()
-    const updatedProfile = { ...values, email, savedAt: new Date().toISOString() }
+    setSaving(true)
     try {
-      saveDemoHomeProfile(email, updatedProfile)
-      const users = getDemoUsers()
-      const updatedUsers = users.map((user) => user.email === email ? { ...user, fullName: values.fullName.trim(), phone: values.phone.trim() } : user)
-      saveDemoUsers(updatedUsers)
-      saveDemoSession({ ...session, fullName: values.fullName.trim(), phone: values.phone.trim() })
+      const user = await apiRequest('/api/users/me', {
+        method: 'PUT',
+        body: { full_name: values.fullName.trim(), phone: values.phone.trim() },
+      })
+      await apiRequest('/api/properties', {
+        method: 'PUT',
+        body: {
+          property_name: values.propertyName.trim(),
+          property_type: values.propertyType,
+          street_address: values.streetAddress.trim(),
+          city: values.city.trim(),
+          postal_code: values.postalCode.trim(),
+          floor_count: Number(values.floorCount),
+          residents: Number(values.residents),
+          water_source: values.waterSource,
+          tank_capacity: Number(values.tankCapacity),
+          pipe_material: values.pipeMaterial,
+          has_pump: values.hasPump,
+          monitored_areas: values.monitoredAreas,
+          daily_usage_goal: Number(values.dailyUsageGoal),
+          minimum_pressure: Number(values.minimumPressure),
+          maximum_pressure: Number(values.maximumPressure),
+          leak_alerts: values.leakAlerts,
+          email_alerts: values.emailAlerts,
+        },
+      })
+      saveDemoSession(user, session.accessToken)
+      setHasSavedProfile(true)
       navigate(profile ? '/home-profile' : '/dashboard', profile ? { state: { saved: true } } : { replace: true })
-    } catch {
-      setSaveError('Unable to save your profile in browser storage. Check your browser storage settings and try again.')
+    } catch (requestError) {
+      setSaveError(requestError.message || 'Unable to save your profile. Please try again.')
+    } finally {
+      setSaving(false)
     }
   }
 
-  if (!session || (profile && !savedProfile)) return null
+  if (!session || loading || (profile && !hasSavedProfile)) return null
 
   const CurrentStepIcon = steps[step].icon
   const formContent = (
@@ -388,7 +450,7 @@ export function HomeDetailsPage({ profile = false }) {
           </button>
           {step < steps.length - 1
             ? <button className="primary-button" type="submit">Continue <ArrowRight size={16} /></button>
-            : <button className="primary-button" type="submit"><ShieldCheck size={16} /> {profile ? 'Save changes' : 'Save home details'}</button>}
+            : <button className="primary-button" type="submit" disabled={saving}><ShieldCheck size={16} /> {saving ? 'Saving…' : profile ? 'Save changes' : 'Save home details'}</button>}
         </div>
       </form>
     </>
@@ -413,7 +475,7 @@ export function HomeDetailsPage({ profile = false }) {
           <div><p>LET'S SET UP YOUR HOME</p><h1>{steps[step].title}</h1><span>{steps[step].subtitle}</span></div>
         </div>
         {formContent}
-        <p className="storage-disclaimer"><ShieldCheck size={13} /> Saved in this browser for your AquaShield demo.</p>
+        <p className="storage-disclaimer"><ShieldCheck size={13} /> Property details are saved to your AquaShield account.</p>
       </section>
     </main>
   )

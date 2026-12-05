@@ -161,3 +161,56 @@ button { cursor:pointer; }
 @media(max-width:760px){.account-card{padding:28px 23px}.register-card{padding:25px 22px}.home-onboarding{padding:20px 14px 35px}.home-wizard-card{padding:23px 20px}.wizard-progress{gap:4px}.wizard-step{align-items:flex-start;flex-direction:column;gap:5px}.wizard-step small{display:none}.area-picker>div{grid-template-columns:repeat(2,minmax(0,1fr))}.home-profile-page .profile-page-heading h1{font-size:21px}}
 @media(max-width:480px){.account-page{padding:18px 12px}.account-card{padding:24px 19px;border-radius:17px}.register-card{padding:21px 17px}.account-intro{margin:23px 0 18px}.account-intro h1{font-size:25px}.account-form{gap:12px}.account-brand-mark{width:41px;height:41px}.wizard-progress{grid-template-columns:repeat(4,minmax(0,1fr));padding:16px 0}.wizard-step{align-items:center;text-align:center}.wizard-step>div{min-height:24px}.wizard-step strong{font-size:8px}.profile-form-grid{grid-template-columns:1fr;gap:12px}.wizard-intro h1{font-size:20px}.wizard-actions .primary-button,.wizard-actions .secondary-button{min-width:0;padding:0 11px;font-size:10px}.home-profile-page .profile-page-heading{align-items:flex-start;flex-direction:column}.home-profile-page .home-wizard-card{padding:17px 14px}.area-picker>div{gap:7px}.area-choice{font-size:9px;padding:0 7px}}
 @media(prefers-reduced-motion:reduce){.account-page::before,.account-page::after,.account-liquid,.home-onboarding::before{animation:none!important}}
+
+/* API-backed monitoring pages */
+.page-actions{display:flex;align-items:center;gap:9px}
+.page-actions button:disabled,.page-header button:disabled{opacity:.62;cursor:wait}
+.spin{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.data-notice{min-height:110px;margin:0;padding:24px;display:flex;align-items:center;justify-content:center;gap:9px;color:var(--text2);font-size:12px;text-align:center}
+.data-error{margin:0 0 16px;padding:12px 14px;display:flex;align-items:center;gap:10px;border:1px solid rgba(255,92,112,.35);border-radius:9px;background:rgba(255,92,112,.08);color:#ffabb5;font-size:12px}
+.data-error>span{flex:1}
+.data-error .secondary-button{height:34px;padding:0 10px;font-size:11px}
+.monitoring-meta{margin:0 0 16px;display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;color:var(--text2);font-size:10px}
+.monitoring-meta .live-pill{flex:none}
+.live-pill.unavailable{border-color:rgba(255,184,77,.35);color:var(--warning)}
+.live-pill.unavailable i{background:var(--warning);box-shadow:0 0 10px var(--warning)}
+.monitoring-charts,.monitoring-lists,.usage-chart-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:16px}
+.monitoring-charts .chart-card,.usage-chart-grid .chart-card{min-width:0}
+.monitoring-lists .card{min-width:0}
+.monitoring-lists .event-list time{max-width:95px;text-align:right}
+.status.critical{background:rgba(255,92,112,.12);color:var(--danger)}
+.status.offline{background:rgba(113,141,168,.12);color:var(--muted)}
+.table-subtext{display:block;margin:4px 0 0 17px;color:var(--muted);font-size:10px}
+.sensor-filters,.usage-filters{margin-bottom:16px;padding:14px;display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.sensor-filters>label:not(.sensor-search),.usage-filters>label{min-width:155px;display:grid;gap:6px;color:var(--text2);font-size:10px}
+.sensor-filters select,.usage-filters select,.usage-filters input{height:38px;min-width:0;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:#091f35;color:#fff;font-size:11px}
+.sensor-search{height:38px;min-width:220px;flex:1;display:flex;align-items:center;gap:9px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:#091f35;color:var(--cyan)}
+.sensor-search input{width:100%;border:0;outline:0;background:transparent;color:#fff;font-size:11px}
+.sensor-form-card{margin-bottom:16px;padding:20px}
+.sensor-form-card h2{margin:0;font-size:15px}
+.sensor-form-card>p{margin:7px 0 14px;color:var(--text2);font-size:11px}
+.sensor-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:12px}
+.sensor-form>.primary-button{grid-column:1/-1;justify-self:start}
+.sensor-token-notice{margin-top:14px;padding:12px;border:1px solid rgba(255,184,77,.25);border-radius:8px;background:rgba(255,184,77,.06);color:var(--text2);font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+.sensor-token-notice strong{color:var(--warning)}
+.sensor-token-notice code{display:block;margin-top:5px;color:var(--cyan);font-size:11px;user-select:all}
+.empty-state{min-height:220px;padding:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--muted)}
+.empty-state>svg{color:var(--cyan)}
+.empty-state h2{margin:13px 0 6px;color:white;font-size:16px}
+.empty-state p{max-width:480px;margin:0 0 16px;color:var(--text2);font-size:11px;line-height:1.6}
+.sensor-detail{margin:14px;padding:16px;background:rgba(7,26,47,.45)}
+.sensor-detail>div p{margin:0 0 5px;color:var(--cyan);font-size:9px;font-weight:800;letter-spacing:1.4px}
+.sensor-detail h2{margin:0;font-size:15px}
+.sensor-detail dl{margin:10px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
+.sensor-detail dl>div{min-height:38px;display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid rgba(33,66,94,.55)}
+.sensor-detail dt{color:var(--text2);font-size:10px}
+.sensor-detail dd{margin:0;color:white;text-align:right;font-size:10px}
+.usage-updated{margin:0 0 10px auto;color:var(--muted);font-size:10px}
+.usage-records{margin-bottom:20px}
+.error-boundary{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.error-boundary>svg{color:var(--warning)}
+.error-boundary h1{font-size:22px}
+.error-boundary p{max-width:430px;color:var(--text2);font-size:12px;line-height:1.6}
+@media(max-width:900px){.sensor-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.monitoring-charts,.monitoring-lists,.usage-chart-grid{grid-template-columns:minmax(0,1fr)}.sensor-form{grid-template-columns:minmax(0,1fr)}.sensor-form>.primary-button{grid-column:auto}.usage-updated{width:100%;margin:0}.sensor-filters,.usage-filters{align-items:stretch}.sensor-filters>label:not(.sensor-search),.usage-filters>label{flex:1}.sensor-search{min-width:100%}}
